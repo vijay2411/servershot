@@ -1,0 +1,98 @@
+#!/bin/zsh
+# servershot — take a region screenshot, upload it to the server the front iTerm
+# tab is SSH/mosh'd into, and put the *server-side* path on the clipboard.
+#
+# Usage:
+#   servershot            interactive region capture (Space toggles window mode)
+#   servershot FILE       upload an existing image instead of capturing
+#
+# Output (last line, for the Hammerspoon hook):
+#   OK|<host>|<remote path>     uploaded, remote path copied
+#   LOCAL|<reason>|<local path> not uploaded, local path copied
+#   CANCEL                      capture cancelled (Esc)
+set -u
+
+LOCAL_DIR="${SERVERSHOT_DIR:-$HOME/ServerShots}"
+REMOTE_DIR=".servershots"          # relative to the remote $HOME
+KEEP_DAYS="${SERVERSHOT_KEEP_DAYS:-7}"
+PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:$PATH"
+
+mkdir -p "$LOCAL_DIR"
+
+# ---- 1. capture (or take the given file) -----------------------------------
+if [[ $# -ge 1 ]]; then
+  src="$1"
+  [[ -f $src ]] || { echo "LOCAL|no such file|$src"; exit 1; }
+  ext="${src:e}"; [[ -n $ext ]] || ext=png
+  name="shot-$(date +%Y%m%d-%H%M%S)-$RANDOM.$ext"
+  file="$LOCAL_DIR/$name"
+  cp "$src" "$file"
+else
+  name="shot-$(date +%Y%m%d-%H%M%S).png"
+  file="$LOCAL_DIR/$name"
+  screencapture -i "$file"
+  [[ -s $file ]] || { echo "CANCEL"; exit 2; }
+fi
+
+find "$LOCAL_DIR" -name 'shot-*' -type f -mtime +"$KEEP_DAYS" -delete 2>/dev/null
+
+local_fallback() {   # $1 = reason
+  printf '%s' "$file" | pbcopy
+  echo "LOCAL|$1|$file"
+  exit 0
+}
+
+# ---- 2. which tty is the front iTerm tab? ----------------------------------
+tty=${SERVERSHOT_TTY:-}
+[[ -n $tty ]] || tty=$(osascript -e 'tell application "iTerm2" to tty of current session of current window' 2>/dev/null)
+[[ -n $tty ]] || local_fallback "no iTerm window"
+tty="${tty#/dev/}"
+
+# ---- 3. find the ssh / mosh process in that tab ----------------------------
+# Foreground processes (stat contains '+'); last match = most recently started.
+dest="" ; opts=()
+while IFS= read -r line; do
+  cmd="${line#*[[:space:]]}"                 # strip stat column
+  set -- ${(z)cmd}
+  prog="${1:t}"
+  if [[ $prog == mosh-client ]]; then
+    # mosh-client -# <user@host> | <ip> <port>
+    shift; [[ ${1:-} == "-#" ]] && shift
+    dest="${1:-}"; opts=()
+  elif [[ $prog == ssh ]]; then
+    shift
+    local_opts=() d=""
+    while [[ $# -gt 0 ]]; do
+      a="$1"; shift
+      case "$a" in
+        --) d="${1:-}"; break ;;
+        -[BbcDEeFIiJLlmOoPpQRSWw])          # option that takes a value
+          v="${1:-}"; shift
+          [[ $a == -[pliJFo] ]] && local_opts+=("$a" "$v") ;;
+        -[BbcDEeFIiJLlmOoPpQRSWw]?*)        # value glued on, e.g. -p2222
+          [[ $a == -[pliJFo]* ]] && local_opts+=("$a") ;;
+        -*) ;;                              # plain flag(s)
+        *) d="$a"; break ;;
+      esac
+    done
+    [[ -n $d ]] && { dest="$d"; opts=("${local_opts[@]}"); }
+  fi
+done < <(ps -t "$tty" -o stat=,command= 2>/dev/null | awk '$1 ~ /\+/' | sed 's/^ *//')
+
+[[ -n $dest ]] || local_fallback "front iTerm tab isn't on a server"
+host="${dest#*@}"
+
+# ---- 4. upload over ssh, reusing a per-host master connection --------------
+errf="${TMPDIR:-/tmp}/servershot.err"
+ctl=(-o ControlMaster=auto -o ControlPath="$HOME/.ssh/servershot-%C" -o ControlPersist=30m)
+remote_cmd="mkdir -p ~/$REMOTE_DIR && cat > ~/$REMOTE_DIR/$name && \
+find ~/$REMOTE_DIR -name 'shot-*' -type f -mtime +$KEEP_DAYS -delete 2>/dev/null; \
+echo \"\$HOME/$REMOTE_DIR/$name\""
+
+rpath=$(ssh "${opts[@]}" "${ctl[@]}" -o BatchMode=yes -o ConnectTimeout=8 \
+          "$dest" "$remote_cmd" < "$file" 2>"$errf" | tail -n1)
+
+[[ -n $rpath ]] || local_fallback "upload to $host failed: $(head -c 120 "$errf")"
+
+printf '%s' "$rpath" | pbcopy
+echo "OK|$host|$rpath"
