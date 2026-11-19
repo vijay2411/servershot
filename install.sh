@@ -1,0 +1,70 @@
+#!/bin/zsh
+# servershot installer — idempotent, safe to re-run.
+#   ./install.sh            install
+#   ./install.sh --uninstall
+set -euo pipefail
+
+HERE="${0:A:h}"
+HS_DIR="$HOME/.hammerspoon"
+HS_INIT="$HS_DIR/init.lua"
+LOAD_LINE="dofile(\"$HERE/servershot.lua\") -- servershot"
+BIN_DIR="$HOME/.local/bin"
+[[ -d /opt/homebrew/bin && -w /opt/homebrew/bin ]] && BIN_DIR=/opt/homebrew/bin
+
+say()  { print -P "%F{cyan}==>%f $*"; }
+warn() { print -P "%F{yellow}!!%f  $*"; }
+die()  { print -P "%F{red}xx%f  $*"; exit 1; }
+
+if [[ ${1:-} == --uninstall ]]; then
+  say "Removing servershot"
+  [[ -f $HS_INIT ]] && sed -i '' '/-- servershot$/d' "$HS_INIT"
+  for d in /opt/homebrew/bin "$HOME/.local/bin"; do
+    [[ -L $d/servershot ]] && rm -f "$d/servershot"
+  done
+  pgrep -q Hammerspoon && open -g "hammerspoon://reload" 2>/dev/null || true
+  say "Done. Hammerspoon and ~/ServerShots were left in place."
+  exit 0
+fi
+
+[[ $(uname) == Darwin ]] || die "servershot is macOS-only."
+[[ -d /Applications/iTerm.app ]] || die "iTerm2 not found in /Applications (servershot only supports iTerm2)."
+
+if [[ ! -d /Applications/Hammerspoon.app ]]; then
+  command -v brew >/dev/null || die "Homebrew not found. Install it from https://brew.sh or install Hammerspoon manually from https://www.hammerspoon.org"
+  say "Installing Hammerspoon (hotkey runner)"
+  brew install --cask hammerspoon
+fi
+
+chmod +x "$HERE/servershot"
+
+say "Linking servershot into $BIN_DIR"
+mkdir -p "$BIN_DIR"
+ln -sf "$HERE/servershot" "$BIN_DIR/servershot"
+[[ :$PATH: == *:$BIN_DIR:* ]] || warn "$BIN_DIR is not on your PATH (only needed for the CLI; the hotkey works anyway)."
+
+say "Hooking into $HS_INIT"
+mkdir -p "$HS_DIR"
+touch "$HS_INIT"
+sed -i '' '/-- servershot$/d' "$HS_INIT"
+print -r -- "$LOAD_LINE" >> "$HS_INIT"
+
+say "Starting Hammerspoon"
+if pgrep -q Hammerspoon; then
+  osascript -e 'quit app "Hammerspoon"'; sleep 2
+fi
+open -a Hammerspoon
+
+cat <<'EOF'
+
+  ✅ Installed. Two one-time permissions are left (macOS won't let a script grant them):
+
+  1. Screen Recording  → System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording
+                          turn ON "Hammerspoon", then quit & reopen Hammerspoon.
+  2. Automation        → on your first shot macOS asks "Hammerspoon wants to control iTerm".
+                          Click Allow.
+
+  Optional: Hammerspoon menu-bar icon ▸ Preferences ▸ "Launch Hammerspoon at login".
+
+  Try it: in an iTerm tab that's ssh/mosh'd into a server, press  Ctrl+Option+4,
+  drag a box, then ⌘V in that tab.
+EOF
