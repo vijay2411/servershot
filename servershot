@@ -11,19 +11,21 @@
 #   LOCAL|<reason>|<local path> not uploaded, local path copied
 #   CANCEL                      capture cancelled (Esc)
 set -u
+umask 077   # screenshots may be private: owner-only, locally and remotely
 
 LOCAL_DIR="${SERVERSHOT_DIR:-$HOME/ServerShots}"
 REMOTE_DIR=".servershots"          # relative to the remote $HOME
 KEEP_DAYS="${SERVERSHOT_KEEP_DAYS:-7}"
 PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:$PATH"
 
-mkdir -p "$LOCAL_DIR"
+mkdir -p "$LOCAL_DIR" && chmod 700 "$LOCAL_DIR"
 
 # ---- 1. capture (or take the given file) -----------------------------------
 if [[ $# -ge 1 ]]; then
   src="$1"
   [[ -f $src ]] || { echo "LOCAL|no such file|$src"; exit 1; }
-  ext="${src:e}"; [[ -n $ext ]] || ext=png
+  ext="${${src:e}:l}"
+  [[ $ext == (png|jpg|jpeg|gif|webp|heic|tiff|pdf) ]] || ext=png   # never pass arbitrary text to the remote shell
   name="shot-$(date +%Y%m%d-%H%M%S)-$RANDOM.$ext"
   file="$LOCAL_DIR/$name"
   cp "$src" "$file"
@@ -85,7 +87,7 @@ host="${dest#*@}"
 # ---- 4. upload over ssh, reusing a per-host master connection --------------
 errf="${TMPDIR:-/tmp}/servershot.err"
 ctl=(-o ControlMaster=auto -o ControlPath="$HOME/.ssh/servershot-%C" -o ControlPersist=30m)
-remote_cmd="mkdir -p ~/$REMOTE_DIR && cat > ~/$REMOTE_DIR/$name && \
+remote_cmd="umask 077; mkdir -p ~/$REMOTE_DIR && chmod 700 ~/$REMOTE_DIR && cat > ~/$REMOTE_DIR/$name && \
 find ~/$REMOTE_DIR -name 'shot-*' -type f -mtime +$KEEP_DAYS -delete 2>/dev/null; \
 echo \"\$HOME/$REMOTE_DIR/$name\""
 
