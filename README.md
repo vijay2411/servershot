@@ -10,6 +10,11 @@
 
 <video src="docs/demo.mp4" controls muted width="100%"></video>
 
+**In the demo:**
+1. Press **⌃⌥4** and drag a box
+2. It uploads to the server in your open SSH tab in iTerm
+3. Press **⌘V** to paste the server path
+
 ▶️ [Watch the 48-second demo](docs/demo.mp4)
 
 ## ✨ What this is
