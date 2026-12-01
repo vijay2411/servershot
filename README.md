@@ -65,7 +65,7 @@ I wanted *screenshot here, path there*. So I built it.
 
 ## 🧠 How it works under the hood
 ```text
- ⌃⌥4 ──▶ screencapture -i ──▶ ~/ServerShots/shot-*.png
+ ⌃⌥4 ──▶ screencapture -i ──▶ ~/dev/ServerShots/shot-*.png
                                      │
  front iTerm tab ──▶ tty ──▶ ps ──▶ ssh / mosh-client ──▶ host
                                      │

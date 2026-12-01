@@ -69,12 +69,12 @@ The last line of output is machine-readable: `OK|host|remote-path`, `LOCAL|reaso
 | What | Where | Default |
 |---|---|---|
 | Hotkey | `HOTKEY_MODS`, `HOTKEY_KEY` at the top of `servershot.lua` | Ctrl+Option+4 |
-| Local folder | `LOCAL_DIR` in `servershot` | `~/ServerShots` |
+| Local folder | Asked during `install.sh`, saved to `~/.config/servershot/config` | `~/dev/ServerShots` |
 | Remote folder (relative to the remote home) | `REMOTE_DIR` in `servershot` | `.servershots` |
 | Days to keep (local and remote) | `KEEP_DAYS` in `servershot` | `7` |
 
 After editing, reload Hammerspoon from its menu-bar icon (*Reload Config*).
-The settings can also be set as environment variables (`SERVERSHOT_DIR`, `SERVERSHOT_KEEP_DAYS`), but only when you run the CLI. Hammerspoon doesn't see your shell environment.
+To change the folder later, edit `SERVERSHOT_DIR` in `~/.config/servershot/config` or re-run `./install.sh`. Environment variables (`SERVERSHOT_DIR`, `SERVERSHOT_KEEP_DAYS`) override the config file, but only for CLI runs. Hammerspoon doesn't see your shell environment.
 
 ## 6. Troubleshooting
 
@@ -94,4 +94,4 @@ The settings can also be set as environment variables (`SERVERSHOT_DIR`, `SERVER
 cd ~/servershot && ./install.sh --uninstall
 ```
 
-This removes the Hammerspoon hook and the CLI link. Hammerspoon itself, `~/ServerShots` and files on your servers are left alone. To remove Hammerspoon: `brew uninstall --cask hammerspoon`.
+This removes the Hammerspoon hook and the CLI link. Hammerspoon itself, your screenshot folder, `~/.config/servershot/config` and files on your servers are left alone. To remove Hammerspoon: `brew uninstall --cask hammerspoon`.

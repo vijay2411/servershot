@@ -22,7 +22,7 @@ if [[ ${1:-} == --uninstall ]]; then
     [[ -L $d/servershot ]] && rm -f "$d/servershot"
   done
   pgrep -q Hammerspoon && open -g "hammerspoon://reload" 2>/dev/null || true
-  say "Done. Hammerspoon and ~/ServerShots were left in place."
+  say "Done. Hammerspoon, your screenshot folder and ~/.config/servershot were left in place."
   exit 0
 fi
 
@@ -36,6 +36,20 @@ if [[ ! -d /Applications/Hammerspoon.app ]]; then
 fi
 
 chmod +x "$HERE/servershot"
+
+# ---- where to keep screenshots locally (saved to a config file) ------------
+CONFIG_DIR="$HOME/.config/servershot"
+CONFIG="$CONFIG_DIR/config"
+DEFAULT_SHOT_DIR="$HOME/dev/ServerShots"
+shot_dir="$DEFAULT_SHOT_DIR"
+if [[ -t 0 ]]; then
+  read -r "?Local screenshot folder [$DEFAULT_SHOT_DIR]: " answer
+  [[ -n ${answer:-} ]] && shot_dir="${answer/#\~/$HOME}"
+fi
+mkdir -p "$shot_dir" && chmod 700 "$shot_dir"
+mkdir -p "$CONFIG_DIR"
+print -r -- "SERVERSHOT_DIR=\"$shot_dir\"" > "$CONFIG"
+say "Screenshots will be kept in $shot_dir (config: $CONFIG)"
 
 say "Linking servershot into $BIN_DIR"
 mkdir -p "$BIN_DIR"

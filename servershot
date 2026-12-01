@@ -13,7 +13,11 @@
 set -u
 umask 077   # screenshots may be private: owner-only, locally and remotely
 
-LOCAL_DIR="${SERVERSHOT_DIR:-$HOME/ServerShots}"
+# Settings: env var > config file (written by install.sh) > built-in default.
+CONFIG="${SERVERSHOT_CONFIG:-$HOME/.config/servershot/config}"
+env_dir="${SERVERSHOT_DIR:-}"
+[[ -f $CONFIG ]] && source "$CONFIG"
+LOCAL_DIR="${env_dir:-${SERVERSHOT_DIR:-$HOME/dev/ServerShots}}"
 REMOTE_DIR=".servershots"          # relative to the remote $HOME
 KEEP_DAYS="${SERVERSHOT_KEEP_DAYS:-7}"
 PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:$PATH"
