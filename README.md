@@ -15,7 +15,7 @@
 2. It uploads to the server in your open SSH tab in iTerm
 3. Press **⌘V** to paste the server path
 
-▶️ [Watch the full video with sound-free 1512 px quality](docs/demo.mp4)
+▶️ [Watch the full-quality video](docs/demo.mp4)
 
 ## ✨ What this is
 - ⌨️ **Its own hotkey** (⌃⌥4), separate from ⌘⇧3/⌘⇧4
