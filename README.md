@@ -8,6 +8,10 @@
 ⌘V    ▸ you@gpu-box:~$ claude "fix this layout /home/you/.servershots/shot-20261119-154210.png"
 ```
 
+<video src="docs/demo.mp4" controls muted width="100%"></video>
+
+▶️ [Watch the 48-second demo](docs/demo.mp4)
+
 ## ✨ What this is
 - ⌨️ **Its own hotkey** (⌃⌥4), separate from ⌘⇧3/⌘⇧4
 - 🎯 **Sends to the current server only**: whatever the front iTerm tab is ssh/mosh'd into
