@@ -90,7 +90,10 @@ host="${dest#*@}"
 
 # ---- 4. upload over ssh, reusing a per-host master connection --------------
 errf="${TMPDIR:-/tmp}/servershot.err"
-ctl=(-o ControlMaster=auto -o ControlPath="$HOME/.ssh/servershot-%C" -o ControlPersist=30m)
+# ControlPersist=yes: the connection lives until servershot-warm recycles it
+# (it runs in the background, so uploads never pay the cold-start cost).
+ctl=(-o ControlMaster=auto -o ControlPath="$HOME/.ssh/servershot-%n" \
+     -o ControlPersist=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=2)
 remote_cmd="umask 077; mkdir -p ~/$REMOTE_DIR && chmod 700 ~/$REMOTE_DIR && cat > ~/$REMOTE_DIR/$name && \
 find ~/$REMOTE_DIR -name 'shot-*' -type f -mtime +$KEEP_DAYS -delete 2>/dev/null; \
 echo \"\$HOME/$REMOTE_DIR/$name\""
@@ -99,6 +102,9 @@ rpath=$(ssh "${opts[@]}" "${ctl[@]}" -o BatchMode=yes -o ConnectTimeout=8 \
           "$dest" "$remote_cmd" < "$file" 2>"$errf" | tail -n1)
 
 [[ -n $rpath ]] || local_fallback "upload to $host failed: $(head -c 120 "$errf")"
+
+# Record the use so servershot-warm can close connections left idle.
+mkdir -p "$HOME/.cache/servershot" && touch "$HOME/.cache/servershot/last-${dest//\//_}"
 
 printf '%s' "$rpath" | pbcopy
 echo "OK|$host|$rpath"

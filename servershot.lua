@@ -38,3 +38,17 @@ local function run()
 end
 
 hs.hotkey.bind(HOTKEY_MODS, HOTKEY_KEY, run)
+
+-- Close the server connections when the screen locks or the Mac sleeps, so an
+-- open connection can't be used while you're away. The next shot reopens it.
+-- Global on purpose: a local watcher can be garbage-collected and stop firing.
+local WARM = here .. "servershot-warm"
+local CLOSE_EVENTS = {
+  [hs.caffeinate.watcher.screensDidLock] = true,
+  [hs.caffeinate.watcher.systemWillSleep] = true,
+}
+servershotSleepWatcher = hs.caffeinate.watcher.new(function(event)
+  if CLOSE_EVENTS[event] then
+    hs.task.new(WARM, function() end, { "--close-all" }):start()
+  end
+end):start()

@@ -1,0 +1,88 @@
+#!/bin/zsh
+# servershot-warm — keeps servershot's SSH connections warm, in the background.
+#
+# Run every few minutes (launchd job from install.sh). For each connection:
+#   - closes it if no screenshot was uploaded through it for IDLE_LIMIT seconds
+#     (default 1 hour); the next screenshot reopens it automatically;
+#   - otherwise recycles it when it is older than MAX_AGE, unresponsive, or
+#     slow to answer, so uploads don't pay a cold start.
+#
+#   servershot-warm --close-all   close every servershot connection now
+#                                 (Hammerspoon runs this on screen lock / sleep)
+#
+# Connections are keyed by the ~/.ssh/config host alias (%n), so the same
+# user, key and port settings apply as for servershot itself.
+set -u
+zmodload zsh/datetime
+PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:$PATH"
+
+MAX_AGE="${SERVERSHOT_WARM_MAX_AGE:-1800}"
+SLOW_SECS="${SERVERSHOT_WARM_SLOW:-2}"
+IDLE_LIMIT="${SERVERSHOT_WARM_IDLE:-3600}"
+STATE_DIR="$HOME/.cache/servershot"
+
+log() { print -r -- "$(date '+%F %T') $*"; }
+
+# macOS has no `timeout`: run a command and kill it after N seconds.
+within() { local secs=$1; shift; perl -e 'alarm shift; exec @ARGV' "$secs" "$@"; }
+
+close_one() {   # $1 = socket path, $2 = host alias
+  within 5 ssh -O exit -o "ControlPath=$1" -o BatchMode=yes "$2" >/dev/null 2>&1
+  rm -f "$1"
+}
+
+if [[ ${1:-} == --close-all ]]; then
+  for sock in $HOME/.ssh/servershot-*(N); do
+    alias_name="${${sock:t}#servershot-}"
+    log "close   $alias_name (requested)"
+    close_one "$sock" "$alias_name"
+  done
+  exit 0
+fi
+
+for sock in $HOME/.ssh/servershot-*(N); do
+  alias_name="${${sock:t}#servershot-}"   # e.g. llm-box-west1-a
+  # Skip sockets from older versions (named by a hash), they expire on their own.
+  [[ $alias_name =~ '^[0-9a-f]{40}$' ]] && continue
+  ssh_opts=(-o "ControlPath=$sock" -o BatchMode=yes -o ConnectTimeout=8)
+
+  now=$(date +%s)
+  stamp="$STATE_DIR/last-${alias_name//\//_}"
+  [[ -f $stamp ]] && last=$(stat -f %m "$stamp") || last=$(stat -f %m "$sock")
+  idle=$(( now - last ))
+  if (( idle > IDLE_LIMIT )); then
+    log "close   $alias_name (idle ${idle}s)"
+    close_one "$sock" "$alias_name"
+    continue
+  fi
+
+  reason=""
+  rtt=""
+  age=$(( now - $(stat -f %m "$sock") ))
+  if (( age > MAX_AGE )); then
+    reason="age ${age}s"
+  else
+    t0=$EPOCHREALTIME
+    if within 15 ssh "${ssh_opts[@]}" "$alias_name" true >/dev/null 2>&1; then
+      rtt=$(( EPOCHREALTIME - t0 ))
+      (( rtt > SLOW_SECS )) && reason="slow round trip ${rtt}s"
+    else
+      reason="unresponsive"
+    fi
+  fi
+
+  if [[ -z $reason ]]; then
+    log "ok      $alias_name (round trip ${rtt}s, idle ${idle}s)"
+    continue
+  fi
+
+  log "recycle $alias_name ($reason)"
+  within 5 ssh -O exit "${ssh_opts[@]}" "$alias_name" >/dev/null 2>&1
+  if within 20 ssh -M -f -N -o ControlMaster=yes -o ControlPersist=yes \
+       -o ServerAliveInterval=15 -o ServerAliveCountMax=2 \
+       "${ssh_opts[@]}" "$alias_name"; then
+    log "reopened $alias_name"
+  else
+    log "reconnect failed for $alias_name (next run will retry)"
+  fi
+done
