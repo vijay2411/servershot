@@ -8,14 +8,14 @@
 ⌘V    ▸ you@gpu-box:~$ claude "fix this layout /home/you/.servershots/shot-20261119-154210.png"
 ```
 
-<video src="docs/demo.mp4" controls muted width="100%"></video>
+![servershot demo: capture, upload, paste](docs/demo.gif)
 
 **In the demo:**
 1. Press **⌃⌥4** and drag a box
 2. It uploads to the server in your open SSH tab in iTerm
 3. Press **⌘V** to paste the server path
 
-▶️ [Watch the 48-second demo](docs/demo.mp4)
+▶️ [Watch the full video with sound-free 1512 px quality](docs/demo.mp4)
 
 ## ✨ What this is
 - ⌨️ **Its own hotkey** (⌃⌥4), separate from ⌘⇧3/⌘⇧4
